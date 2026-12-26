@@ -28,6 +28,8 @@
 
 旧版浏览器可以通过 [@vitejs/plugin-legacy](https://github.com/vitejs/vite/tree/main/packages/plugin-legacy) 支持，它将自动生成旧版块和相应的 ES 语言功能 polyfill。旧版块仅在不支持原生 ESM 的浏览器中条件加载。
 
+<a id="public-base-path"></a>
+
 ## 公共基础路径
 
 - 相关：[资源处理](./assets)
@@ -49,6 +51,8 @@ JS 导入的资源 URL、CSS `url()` 引用以及 `.html` 文件中的资源引�
 相对基础路径需要 `import.meta` 支持。如果你需要支持 [不支持 `import.meta` 的浏览器](https://caniuse.com/mdn-javascript_operators_import_meta)，你可以使用 [`legacy` 插件](https://github.com/vitejs/vite/tree/main/packages/plugin-legacy)。
 
 :::
+
+对于使用 IIFE 或 UMD 等格式的浏览器构建，Vite 可以使用 `document.baseURI` 作为解析相对资源 URL 时的备用基础。HTML `<base href>` 因此会影响这些 URL 的解析位置。请确保文档基础 URL 由应用控制。
 
 ## 自定义构建
 
@@ -300,6 +304,8 @@ dist/my-lib.umd.cjs 0.30 kB / gzip: 0.16 kB
 库模式包括一个针对面向浏览器和 JS 框架库的简单且固执己见的配置。如果你正在构建非浏览器库，或需要高级构建流程，你可以直接使用 [tsdown](https://tsdown.dev/) 或 [Rolldown](https://rolldown.rs/)。
 :::
 
+<a id="advanced-base-options"></a>
+
 ## 高级 Base 选项
 
 ::: warning
@@ -313,7 +319,37 @@ dist/my-lib.umd.cjs 0.30 kB / gzip: 0.16 kB
 - 生成的哈希资源（JS、CSS 和其他文件类型，如图片）
 - 复制的 [公共文件](assets.md#the-public-directory)
 
-在这些场景下，单个静态 [base](#public-base-path) 是不够的。Vite 在构建期间提供了实验性的高级基础路径选项支持，使用 `experimental.renderBuiltUrl`。
+在这些场景中，单个静态的 [base](#public-base-path) 值并不足够。实验性的 `renderBuiltUrl` 插件钩子可以在构建期间更改 URL。
+
+```ts twoslash
+import type { Plugin } from 'vite'
+
+const publicCdn: Plugin = {
+  name: 'public-cdn',
+  renderBuiltUrl: {
+    filter: { type: ['public'] },
+    handler(specifier) {
+      if (specifier.type === 'url') {
+        return {
+          type: 'url',
+          value: {
+            ...specifier.value,
+            protocol: 'https:',
+            hostname: 'cdn.example.com',
+          },
+        }
+      }
+      return specifier
+    },
+  },
+}
+```
+
+每个匹配的钩子都会接收前一个钩子的结果。钩子上下文公开当前构建环境 `this.environment`。URL 路径名和片段使用 URL 编码形式。使用 `searchParams` 读取和更新查询参数。
+
+使用 `static-import` 过滤已输出代码块之间的导入和重新导出，使用 `dynamic-import` 过滤字面量动态导入。Vite 会将重写后的说明符传递到模块预加载和生成的代码块导入映射中。在 JavaScript 中，`hostId` 是输出代码块的文件名，仍可能包含哈希占位符。
+
+Vite 也支持 `experimental.renderBuiltUrl` 配置选项。配置后，它的优先级高于插件钩子。
 
 ```ts twoslash
 import type { UserConfig } from 'vite'
@@ -359,3 +395,5 @@ experimental: {
 ```
 
 注意，传递的 `filename` 是一个已解码的 URL，如果函数返回一个 URL 字符串，它也应该是已解码的。Vite 会在渲染 URL 时自动处理编码。如果返回的是一个带有 `runtime` 的对象，则需要在必要时自行处理编码，因为运行时代码将原样渲染。
+
+对于 JavaScript 预加载依赖，`filename` 和 `hostId` 可能包含 Rolldown 的哈希占位符，例如 `!~{001}~`。返回使用这些路径的 URL 或运行时表达式时，请保留这些占位符。Vite 同时接受字面占位符和经过百分号编码的大括号（例如 `!~%7B001%7D~` 或 `!~%7b001%7d~`），并会将两种形式解析为最终哈希。

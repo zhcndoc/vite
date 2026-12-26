@@ -109,12 +109,6 @@ const config = defineConfig({
 
   themeConfig: {
     variant: 'vite',
-    banner: {
-      id: 'viteconf-2026',
-      text: 'ViteConf 2026 - 10 月 15 日，线上举办',
-      url: 'https://viteconf.org/',
-    },
-
     editLink: {
       pattern: 'https://github.com/zhcndoc/vite/edit/main/docs/:path',
       text: '在 GitHub 上编辑此页面',

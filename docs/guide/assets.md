@@ -44,6 +44,8 @@ document.getElementById('hero-img').style.background = `url("${imgUrl}")`
 
 :::
 
+<a id="explicit-url-imports"></a>
+
 ### 显式 URL 导入
 
 未包含在内部列表或 `assetsInclude` 中的资源可以使用 `?url` 后缀显式导入为 URL。例如，这对于导入 [Houdini Paint Worklets](https://developer.mozilla.org/en-US/docs/Web/API/CSS/paintWorklet_static) 很有用。
@@ -75,6 +77,27 @@ import imgUrl2 from './img.png?inline'
 import 'vite/client'
 // ---cut---
 import shaderString from './shader.glsl?raw'
+```
+
+### 使用导入属性导入资源 {#importing-assets-with-import-attributes}
+
+要为资源使用导入属性，请在 Vite 配置中启用 `experimental.importAttributes`。
+
+```js [vite.config.js]
+import { defineConfig } from 'vite'
+
+export default defineConfig({
+  experimental: {
+    importAttributes: true,
+  },
+})
+```
+
+`with { type: 'text' }` 会将文件作为 UTF-8 字符串加载。`with { type: 'bytes' }` 会将原始字节加载为 `Uint8Array`。两者都会将内容作为默认导出提供。
+
+```js
+import text from './messages/en.txt' with { type: 'text' }
+import bytes from './payload.bin' with { type: 'bytes' }
 ```
 
 ### 将脚本导入为 Worker

@@ -94,5 +94,6 @@ export default defineConfig({
 ## preview.headers
 
 - **类型：** `OutgoingHttpHeaders`
+- **默认值：** [`server.headers`](./server-options#server-headers)
 
 指定服务器响应头。

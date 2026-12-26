@@ -463,6 +463,8 @@ import type {
 
 是否支持从 `.json` 文件进行命名导入。
 
+启用导入属性后，带有 `with { type: 'json' }` 的导入只会暴露默认导出，与此设置无关。
+
 ## json.stringify
 
 - **类型：** `boolean | 'auto'`

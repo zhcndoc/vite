@@ -96,111 +96,25 @@ const plugin = {
 }
 ```
 
-目前，Oxc 转换器不支持降级原生装饰器，因为我们正在等待规范进展，请参阅 ([oxc-project/oxc#9170](https://github.com/oxc-project/oxc/issues/9170))。
+::: info 标准装饰器支持
 
-:::: details 降级原生装饰器的变通方案
+在 Oxc 0.164.0、Rolldown 1.6.0 和 Vite 8.4.6 之前不支持标准装饰器，本页曾建议使用 Babel 或 SWC 插件。现在已经支持，可以移除这些插件。
 
-你可以暂时使用 [Babel](https://babeljs.io/) 或 [SWC](https://swc.rs/) 来降级原生装饰器。
-
-**使用 Babel：**
-
-::: code-group
-
-```bash [npm]
-$ npm install -D @rolldown/plugin-babel @babel/plugin-proposal-decorators
-```
-
-```bash [Yarn]
-$ yarn add -D @rolldown/plugin-babel @babel/plugin-proposal-decorators
-```
-
-```bash [pnpm]
-$ pnpm add -D @rolldown/plugin-babel @babel/plugin-proposal-decorators
-```
-
-```bash [Bun]
-$ bun add -D @rolldown/plugin-babel @babel/plugin-proposal-decorators
-```
-
-```bash [Deno]
-$ deno add -D npm:@rolldown/plugin-babel npm:@babel/plugin-proposal-decorators
-```
-
-:::
-
-```ts [vite.config.ts]
-import babel from '@rolldown/plugin-babel'
-import { defineConfig } from 'vite'
-
-function decoratorPreset(options: Record<string, unknown>) {
-  return {
-    preset: () => ({
-      plugins: [['@babel/plugin-proposal-decorators', options]],
-    }),
-    rolldown: {
-      // 仅当文件包含装饰器时才运行此转换。
-      filter: {
-        code: '@',
-      },
-    },
-  }
-}
-
-export default defineConfig({
-  plugins: [babel({ presets: [decoratorPreset({ version: '2023-11' })] })],
-})
-```
-
-**使用 SWC：**
-
-::: code-group
-
-```bash [npm]
-$ npm install -D @rollup/plugin-swc @swc/core
-```
-
-```bash [Yarn]
-$ yarn add -D @rollup/plugin-swc @swc/core
-```
-
-```bash [pnpm]
-$ pnpm add -D @rollup/plugin-swc @swc/core
-```
-
-```bash [Bun]
-$ bun add -D @rollup/plugin-swc @swc/core
-```
-
-```bash [Deno]
-$ deno add -D npm:@rollup/plugin-swc npm:@swc/core
-```
-
-:::
+Vite 在开发模式下默认不会转换 `.js` 和 `.mjs` 文件。要在其中使用标准装饰器，请设置 [`oxc.include` 和 `oxc.exclude`](/config/shared-options#oxc)：
 
 ```js
-import swc from '@rollup/plugin-swc'
-import { defineConfig, withFilter } from 'vite'
+import { defineConfig } from 'vite'
 
 export default defineConfig({
-  // ...
-  plugins: [
-    withFilter(
-      swc({
-        swc: {
-          jsc: {
-            parser: { decorators: true, decoratorsBeforeExport: true },
-            transform: { decoratorVersion: '2023-11' },
-          },
-        },
-      }),
-      // 仅当文件包含装饰器时才运行此转换。
-      { transform: { code: '@' } },
-    ),
-  ],
+  oxc: {
+    include: /\.m?[jt]sx?$/,
+    // Still skip .js and .mjs files in node_modules
+    exclude: /\/node_modules\/.*\.m?js$/,
+  },
 })
 ```
 
-::::
+:::
 
 #### esbuild 回退方案
 
@@ -211,8 +125,6 @@ export default defineConfig({
 Oxc Minifier 现在用于 JavaScript 压缩，而不是 esbuild。你可以使用已弃用的 [`build.minify: 'esbuild'`](/config/build-options#build-minify) 选项切换回 esbuild。此配置选项将在未来移除，并且你需要将 `esbuild` 安装为 `devDependency`，因为 Vite 不再直接依赖 esbuild。
 
 如果你之前使用 `esbuild.minify*` 选项来控制压缩行为，现在可以使用 `build.rolldownOptions.output.minify`。如果你之前使用 `esbuild.drop` 选项，现在可以使用 [`build.rolldownOptions.output.minify.compress.drop*` 选项](https://oxc.rs/docs/guide/usage/minifier/dead-code-elimination)。
-
-Oxc 不支持属性混淆及其相关选项 ([`mangleProps`, `reserveProps`, `mangleQuoted`, `mangleCache`](https://esbuild.github.io/api/#mangle-props))。如果你需要这些选项，请参阅 [oxc-project/oxc#15375](https://github.com/oxc-project/oxc/issues/15375)。
 
 esbuild 和 Oxc Minifier 对源代码的假设略有不同。如果你怀疑压缩器导致代码损坏，可以在此处比较这些假设：
 
@@ -293,6 +205,57 @@ export default defineConfig({
 
 对象形式的 `output.manualChunks` 选项不再支持。函数形式的 `output.manualChunks` 已弃用。Rolldown 拥有更灵活的 [`codeSplitting`](https://rolldown.rs/reference/OutputOptions.codeSplitting) 选项。有关 `codeSplitting` 的更多详细信息，请参阅 Rolldown 的文档：[手动代码分割 - Rolldown](https://rolldown.rs/in-depth/manual-code-splitting)。
 
+### 移除 `build.rollupOptions.output.experimentalMinChunkSize` 选项 {#removed-build-rollupoptions-output-experimentalminchunksize-option}
+
+不再支持 `build.rollupOptions.output.experimentalMinChunkSize` 选项，Rolldown 没有以相同方式合并小代码块的选项（`codeSplitting.minSize` 只会跳过过小的 `groups`，并不会合并它们）。如果你使用它来避免生成许多小文件，可以改用 [`codeSplitting.inlineChunks`](https://rolldown.rs/in-depth/inline-chunks)（Vite 8.4.4+）。它会将较小的共享代码块复制到导入它们的代码块中。
+
+如果配置仍使用 `build.rollupOptions`，请先将其重命名为 `build.rolldownOptions`。当两者同时设置时，Vite 会静默忽略 `rollupOptions`。
+
+对于只有一个 HTML 页面的应用，可以从此配置开始：
+
+```js
+import { defineConfig } from 'vite'
+
+export default defineConfig({
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // Copy shared chunks smaller than 10 KiB (before minification)
+          // into the chunks that import them
+          inlineChunks: {
+            maxSize: 10 * 1024,
+            // Keep chunks with styles separate, because copying them
+            // can change which style rule wins
+            exclude:
+              /\.(css|scss|sass|less|styl|stylus|pcss|postcss|sss)(\?|$)/,
+          },
+          groups: [
+            // Keep the code needed at startup together
+            {
+              name: 'initial',
+              tags: ['$initial'],
+              includeDependenciesRecursively: false,
+            },
+          ],
+        },
+      },
+    },
+  },
+})
+```
+
+旧的 `experimentalMinChunkSize` 值不会自动迁移，因此请从 10 KiB 开始，并比较页面加载的文件数量。第一页可能多加载几个文件，也请检查其他页面。
+
+某些应用需要不同的配置：
+
+- **带样式的共享组件：** `exclude` 会让它们保持在独立文件中。如果样式不[依赖规则顺序](https://rolldown.rs/in-depth/inline-chunks#plugins)，可以移除该项，让页面加载更少文件。
+- **已有 `manualChunks` 或 `groups`：** 设置 `codeSplitting` 后会忽略 `manualChunks`。若要保留 `manualChunks` 函数，请将它作为分组添加：`{ name: manualChunks }`。将它和所有第三方依赖分组放在 `initial` 分组之前，否则后者会收纳启动时加载的模块。
+- **通过 `import()` 加载许多小模块（例如图标）：** `inlineChunks` 不会合并它们。如果可以将它们一起加载，请在 `initial` 分组之后添加分组，例如 `{ name: 'icons', test: /[\\/]icons[\\/]/, includeDependenciesRecursively: false }`。
+- **多个 HTML 页面：** 移除 `initial` 分组。启用该分组后，每个页面都会加载所有页面的启动代码。
+- **SSR 或库构建：** 这些构建会因不满足[`inlineChunks` 的要求](https://rolldown.rs/in-depth/inline-chunks#usage)而失败。对于 SSR 应用，请改在 `environments.client.build.rolldownOptions` 中设置这些选项。库不要使用此配置。
+- **元框架，例如 SvelteKit 或 React Router 框架模式：** 此配置可能导致构建失败。请参考框架文档配置代码块拆分。
+
 ### `build()` 抛出 `BundleError`
 
 _此变更仅影响 JS API 用户。_
@@ -370,7 +333,6 @@ const plugin = {
   - `shouldTransformCachedModule` 钩子 ([rolldown#4389](https://github.com/rolldown/rolldown/issues/4389))
   - `resolveImportMeta` 钩子 ([rolldown#1010](https://github.com/rolldown/rolldown/issues/1010))
   - `renderDynamicImport` 钩子 ([rolldown#4532](https://github.com/rolldown/rolldown/issues/4532))
-  - `resolveFileUrl` 钩子
 - 现在不推荐使用 `parseAst` / `parseAstAsync` 函数，建议改用功能更丰富的 `parseSync` / `parse` 函数。
 - 注释会在 `renderChunk` 钩子之前移除，而不是在 `renderChunk` 钩子之后移除
 - 除了[此处](https://rolldown.rs/reference/OutputOptions.comments)列出的注释之外的其他注释会被移动，而 Rollup 仅在相邻代码被移除时才会移除注释。

@@ -404,6 +404,8 @@ import 'vite/client'
 import InlineWorker from './worker.js?worker&inline'
 ```
 
+启用 `experimental.importAttributes` 后，还可以通过 `with { type: 'text' }` 将资源内容作为 UTF-8 字符串导入，或通过 `with { type: 'bytes' }` 将其作为 `Uint8Array` 导入。
+
 更多详情见 [静态资源处理](./assets)。
 
 ## JSON
@@ -595,6 +597,19 @@ const modules = import.meta.glob('./dir/*.js', {
 })
 ```
 
+#### 导入属性 {#import-attributes}
+
+启用 `experimental.importAttributes` 后，使用 `with` 选项向每个生成的导入传递属性。
+
+```js
+const loadMessages = import.meta.glob('./messages/*.txt', {
+  import: 'default',
+  with: { type: 'text' },
+})
+
+const english = await loadMessages['./messages/en.txt']()
+```
+
 #### 基础路径
 
 你也可以使用 `base` 选项为导入提供基础路径：
@@ -649,7 +664,7 @@ const modules = import.meta.glob('./dir/module*.js', {
 与 [glob 导入](#glob-import) 类似，Vite 也支持带变量的动态导入。
 
 ```ts
-const module = await import(`./dir/${file}.js`)
+const module = await import(`./dir/${file}.js`, { with: { type: 'bytes' } })
 ```
 
 注意，变量仅代表一层深度的文件名。如果 `file` 是 `'foo/bar'`，导入将会失败。对于更高级的用法，你可以使用 [glob 导入](#glob-import) 功能。
@@ -659,14 +674,23 @@ const module = await import(`./dir/${file}.js`)
 - 导入必须以 `./`、`../` 或 `#` 开头：``import(`./dir/${foo}.js`)`` 有效，但 ``import(`${foo}.js`)`` 无效。
 - 导入必须以文件扩展名结尾：``import(`./dir/${foo}.js`)`` 有效，但 ``import(`./dir/${foo}`)`` 无效。
 - 导入自身目录时必须指定文件名模式：``import(`./prefix-${foo}.js`)`` 有效，但 ``import(`./${foo}.js`)`` 无效。
+- `with` 选项是一个对象字面量，只能包含字符串字面量值
 
 强制执行这些规则是为了防止意外导入不应打包的文件。例如，如果没有这些规则，`import(foo)` 将会打包文件系统中的所有内容。
 
 ## WebAssembly
 
-Vite 支持通过两种方式导入预编译的 `.wasm` 文件：当你只需要模块导出时，直接作为 [ES 模块](#esm-integration) 导入；或者在你需要对实例化进行显式控制时，使用 [`?init`](#manual-initialization)。
+Vite 支持两种导入预编译 `.wasm` 文件的方式：只需要模块导出时，可以直接作为 [ES 模块](#as-es-module)导入；需要显式控制实例化过程时，可以使用[源码阶段导入](#with-source-phase-import)。
 
-### ESM 集成
+::: warning 对于 SSR 构建，仅支持兼容 Node.js 的运行时
+
+由于缺少一种通用的文件加载方式，直接 `.wasm` 导入、源码阶段导入和 `.wasm?init` 的内部实现都依赖于 `node:fs` 模块。这意味着这些功能仅在 SSR 构建的 Node.js 兼容运行时中可用。
+
+:::
+
+<a id="esm-integration"></a>
+
+### 作为 ES 模块 {#as-es-module}
 
 `.wasm` 文件可以直接导入。Vite 会从二进制中读取模块的导入和导出，实例化它，并将其导出重新作为命名 ES 模块导出暴露：
 
@@ -692,11 +716,9 @@ export function add(a: number, b: number): number
 
 :::
 
-::: details 源码阶段导入支持
+### 使用源码阶段导入 {#with-source-phase-import}
 
-#### 源码阶段导入
-
-ESM Integration 提案还为 `.wasm` 文件定义了[源码阶段导入](https://github.com/tc39/proposal-source-phase-imports)，可在不实例化的情况下取得已编译的 [`WebAssembly.Module`](https://developer.mozilla.org/en-US/docs/WebAssembly/JavaScript_interface/Module)，完全由你控制实例化。这是接管实例化过程的标准方式；[TypeScript 7.1](https://devblogs.microsoft.com/typescript/announcing-typescript-7-1-beta/#source-phase-imports) 稳定发布后，它将成为 [`?init`](#manual-initialization) 的推荐替代方案：
+ESM 集成提案还为 `.wasm` 文件定义了[源码阶段导入](https://github.com/tc39/proposal-source-phase-imports)，使你无需实例化就能获得编译后的 [`WebAssembly.Module`](https://developer.mozilla.org/en-US/docs/WebAssembly/JavaScript_interface/Module)，完全由你控制实例化过程。注意，此语法要求 TypeScript 7.1+。
 
 ```js
 import source mod from './example.wasm'
@@ -726,11 +748,31 @@ const instance = await WebAssembly.instantiate(mod, {
 const mod = await import.source('./example.wasm')
 ```
 
-:::
+<a id="accessing-the-webassembly-module"></a>
+
+### 获取 URL {#getting-the-url}
+
+如果需要访问 Wasm 文件的 URL，请使用[显式 URL 导入](./assets#explicit-url-imports)解析资源：
+
+```js twoslash
+import 'vite/client'
+// ---cut---
+import wasmUrl from 'foo.wasm?url'
+
+const main = () => {
+  // use `wasmUrl`
+}
+
+main()
+```
+
+::: details 已弃用的 `.wasm?init`
+
+<a id="manual-initialization"></a>
 
 ### 手动初始化
 
-当你需要控制模块何时以及如何实例化时，请使用 `?init` 导入它。默认导出将是一个初始化函数，它返回 [`WebAssembly.Instance`](https://developer.mozilla.org/en-US/docs/WebAssembly/JavaScript_interface/Instance) 的 Promise：
+Vite 支持非标准的 `.wasm?init` 导入。默认导出是一个初始化函数，会返回 [`WebAssembly.Instance`](https://developer.mozilla.org/en-US/docs/WebAssembly/JavaScript_interface/Instance) 的 Promise：
 
 ```js twoslash
 import 'vite/client'
@@ -759,32 +801,7 @@ init({
 })
 ```
 
-在生产构建中，小于 `assetsInlineLimit` 的 `.wasm` 文件将以内联 base64 字符串的形式包含。否则，它们将被视为[静态资源](./assets)，并按需获取。
-
-::: warning 对于 SSR 构建，仅支持兼容 Node.js 的运行时
-
-由于缺少一种通用的文件加载方式，直接 `.wasm` 导入、源码阶段导入和 `.wasm?init` 的内部实现都依赖于 `node:fs` 模块。这意味着这些功能仅在 SSR 构建的 Node.js 兼容运行时中可用。
-
 :::
-
-### 访问 WebAssembly 模块
-
-如果你需要访问 `Module` 对象，例如多次实例化它，请使用 [显式 URL 导入](./assets#explicit-url-imports) 来解析资源，然后执行实例化：
-
-```js twoslash
-import 'vite/client'
-// ---cut---
-import wasmUrl from 'foo.wasm?url'
-
-const main = async () => {
-  const responsePromise = fetch(wasmUrl)
-  const { module, instance } =
-    await WebAssembly.instantiateStreaming(responsePromise)
-  /* ... */
-}
-
-main()
-```
 
 ## Web Worker
 
@@ -842,7 +859,7 @@ import MyWorker from './worker?worker&url'
 
 由于 Vite 的内部机制，部署 CSP 时必须设置某些指令或配置。
 
-### [`'nonce-{RANDOM}'`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/Sources#nonce-base64-value)
+### [`'nonce-{RANDOM}'`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/Sources#nonce-nonce_value)
 
 当设置 [`html.cspNonce`](/config/shared-options#html-cspnonce) 时，Vite 会将具有指定值的 nonce 属性添加到任何 `<script>` 和 `<style>` 标签，以及用于样式表和模块预加载的 `<link>` 标签。此外，当设置此选项时，Vite 将注入一个 meta 标签（`<meta property="csp-nonce" nonce="PLACEHOLDER" />`）。
 
@@ -914,9 +931,6 @@ Vite 自动为入口块及其在构建后的 HTML 中的直接导入生成 `<lin
 
 在实际应用程序中，Rollup 经常生成“公共”块——两个或多个其他块之间共享的代码。结合动态导入，以下场景非常常见：
 
-<script setup>
-import graphSvg from '../images/graph.svg?raw'
-</script>
 <svg-image :svg="graphSvg" />
 
 在未优化的场景中，当导入异步块 `A` 时，浏览器必须先请求并解析 `A`，然后才能确定它也需要公共块 `C`。这会导致额外的网络往返：
@@ -950,3 +964,24 @@ Entry --> A ---> C
 请注意，此优化目前不适用于 CSS 和资源。如果你更新了某个资源，引用它的 chunk 将会失效。不过，失效不会级联，导入该失效 chunk 的 chunk 不会失效。
 
 要启用此功能，请将 [`build.chunkImportMap`](/config/build-options.md#build-chunkimportmap) 设置为 `true`。
+
+<script setup>
+import { useRouter } from 'vitepress'
+import { watchPostEffect } from 'vue'
+import graphSvg from '../images/graph.svg?raw'
+
+const router = useRouter()
+const hashRedirects = new Map([
+  ['#esm-integration', '#as-es-module'],
+  ['#accessing-the-webassembly-module', '#getting-the-url'],
+])
+
+watchPostEffect(() => {
+  const hash = hashRedirects.get(router.route.hash)
+  if (typeof window !== 'undefined' && hash) {
+    void router.go(`${location.pathname}${location.search}${hash}`, {
+      replace: true,
+    })
+  }
+})
+</script>

@@ -37,6 +37,8 @@ Vite 服务器有一个共享的插件管道，但在处理模块时，总是在
   }
 ```
 
+<a id="registering-safe-modules"></a>
+
 ## 注册安全模块
 
 在开发期间，插件可以调用 `this.environment.addSafeModule(id)`，允许在 [`server.fs.allow`](/config/server-options#server-fs-allow) 之外加载已解析的模块 ID。

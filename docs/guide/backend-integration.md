@@ -27,7 +27,7 @@
    })
    ```
 
-   如果您没有禁用 [模块预加载 polyfill](/config/build-options.md#build-polyfillmodulepreload)，您还需要在入口文件中导入 polyfill
+   如果你没有禁用[模块预加载 polyfill](/config/build-options.md#build-modulepreload)，还需要在入口文件中导入该 polyfill
 
    ```js
    // 添加到您的应用入口开头
